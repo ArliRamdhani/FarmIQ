@@ -398,3 +398,38 @@ export const dbService = {
     };
   }
 };
+
+export type FeedbackCategory =
+  | 'Saran Fitur'
+  | 'Kualitas Jawaban AI'
+  | 'Laporan Bug / Error'
+  | 'Info Pasar & Cuaca'
+  | 'Lainnya';
+
+export const addFeedback = (input: FeedbackInput): FeedbackRecord => dbService.insertFeedback(input);
+export const getAllFeedbacks = (options?: { status?: string; category?: string; search?: string }): FeedbackRecord[] => dbService.getAllFeedbacks(options);
+export const updateFeedbackStatus = (id: number, status: 'unread' | 'reviewed' | 'resolved'): boolean => dbService.updateStatus(id, status);
+export const deleteFeedback = (id: number): boolean => dbService.deleteFeedback(id);
+export const getFeedbackStats = (): FeedbackStats => dbService.getStats();
+export const exportFeedbacks = (format: 'json' | 'csv' = 'json') => dbService.exportFeedbacks(format);
+export const importFeedbacks = (
+  raw: string | Array<Record<string, unknown>>,
+  mode: 'merge' | 'replace' = 'merge',
+  format: 'json' | 'csv' = 'json'
+) => {
+  let records: Array<Record<string, unknown>> = [];
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (format === 'csv' || (!trimmed.startsWith('[') && !trimmed.startsWith('{'))) {
+      records = dbService.parseCSV(trimmed);
+    } else {
+      const parsed = JSON.parse(trimmed);
+      records = Array.isArray(parsed) ? parsed : [parsed];
+    }
+  } else if (Array.isArray(raw)) {
+    records = raw;
+  }
+  return dbService.importFeedbacks(records, mode);
+};
+
+

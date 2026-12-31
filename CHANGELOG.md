@@ -26,6 +26,31 @@ Ketika merilis versi baru, tambahkan bagian baru di bawah judul berkas dengan fo
 
 ---
 
+## [1.2.0] - 2026-12-31
+
+### 🔄 Changed (Diubah)
+* **Modularisasi Arsitektur Backend (`src/`):**
+  - Memecah `src/server.ts` menjadi struktur modular: `src/config/` (`env.ts`, `prompts.ts`), `src/middleware/` (`auth.ts`, `rateLimit.ts`, `upload.ts`), `src/routes/` (`chat.routes.ts`, `feedback.routes.ts`, `admin.routes.ts`), `src/services/gemini.service.ts`, dan `src/types/` (`chat.types.ts`, `feedback.types.ts`).
+  - Merampingkan `src/server.ts` menjadi entrypoint setup Express, security headers, logging, static serving, dan mounting routes.
+  - Menambahkan helper exports & tipe `FeedbackCategory` pada `src/db.ts` untuk dipakai oleh layer routes.
+* **Modularisasi Frontend (`public/`):**
+  - Memisahkan styling kustom dari `public/index.html` ke `public/css/styles.css`.
+  - Memisahkan skrip antarmuka ke modul `public/js/`: `app.js`, `chatStorage.js`, `quota.js`, `voiceRecorder.js`, `modes.js`, `feedback.js`, dan `admin.js`.
+* **Pembaruan Dokumentasi:**
+  - Memperbarui struktur direktori, aturan arsitektur, dan referensi API pada `README.md` serta `PROJECT_RULES.MD`.
+
+### 🐛 Fixed (Diperbaiki)
+* Menyelaraskan validasi `VALID_CATEGORIES` pada `POST /api/feedback` dengan opsi UI (`Saran Fitur`, `Kualitas Jawaban AI`, `Laporan Bug / Error`, `Info Pasar & Cuaca`, `Lainnya`), menjadikan `name` opsional (default `Petani Anonim`), serta meneruskan `ip_address` dan `user_agent`.
+* Memperbaiki `GET /api/admin/feedback/export` agar mengirimkan isi berkas (`content`), `mimeType`, dan `filename` yang benar (bukan objek wrapper).
+* Meneruskan query param `status`, `category`, dan `search` pada `GET /api/admin/feedback` agar filter dan pencarian di portal `/admin` berfungsi kembali.
+* Memulihkan endpoint `GET /api/admin/verify` yang terproteksi `requireAdminAuth`.
+* Memindahkan `rateLimiter` dari global middleware ke `POST /api/chat` saja agar pemuatan aset statis dan navigasi portal admin tidak terkena HTTP `429`.
+* Memperbaiki `importFeedbacks` untuk mendukung input JSON objek tunggal serta validasi eksplisit mode `merge`/`replace`.
+* Mengubah respons `POST /api/chat` saat prompt, gambar, dan audio kosong dari `500` menjadi `400`.
+* Memperbaiki parsing tanggal `created_at` lintas browser dan menambahkan penanganan galat `res.ok` pada `updateItemStatus` serta `deleteItem` di `public/js/admin.js`.
+
+---
+
 ## [1.1.0] - 2026-08-18
 
 ### 🌟 Added (Ditambahkan)

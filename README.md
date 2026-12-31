@@ -35,7 +35,7 @@ Didukung oleh **Google Gemini REST API**, FarmIQ mampu memproses teks pertanyaan
 * **File Processing:** Multer (Pengolahan buffer in-memory tanpa penyimpanan lokal ke disk)
 * **Frontend:** Single Page HTML5, Tailwind CSS, Vanilla JavaScript, Marked.js, Highlight.js, Font Awesome
 * **Security & Production Hardening:**
-  - In-memory rate limiting (30 request/menit per IP untuk mencegah abuse & DDoS)
+  - In-memory rate limiting (30 request/menit per IP pada `POST /api/chat` untuk mencegah abuse & DDoS)
   - Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`)
   - Sanitasi pesan log (otomatis menyamarkan query parameter `key=GEMINI_API_KEY`)
   - Validasi ketat tipe MIME dan batas ukuran file (maksimal 25MB)
@@ -47,30 +47,58 @@ Didukung oleh **Google Gemini REST API**, FarmIQ mampu memproses teks pertanyaan
 
 ```text
 FarmIQ/
-├── .env                  # Konfigurasi environment & kredensial (diabaikan git)
-├── .env.example          # Template konfigurasi environment
-├── .gitignore            # Pengaturan file git ignore
-├── tsconfig.json         # Konfigurasi TypeScript compiler
-├── PROJECT_RULES.md      # Standar dan aturan arsitektur proyek
-├── README.md             # Dokumentasi lengkap proyek
-├── package.json          # Dependency & build scripts
-├── data/                 # Penyimpanan data masukan pengguna (diabaikan git)
+├── .env                          # Konfigurasi environment & kredensial (diabaikan git)
+├── .env.example                  # Template konfigurasi environment
+├── .gitignore                    # Pengaturan file git ignore
+├── tsconfig.json                 # Konfigurasi TypeScript compiler
+├── PROJECT_RULES.MD              # Standar dan aturan arsitektur proyek
+├── PANDUAN_BIAYA_DAN_KUOTA.md    # Panduan kalkulasi token, biaya & kuota
+├── CHANGELOG.md                  # Catatan riwayat perubahan versi
+├── README.md                     # Dokumentasi lengkap proyek
+├── package.json                  # Dependency & build scripts
+├── data/                         # Penyimpanan data masukan pengguna (diabaikan git)
 │   └── feedbacks.json
 ├── src/
-│   ├── server.ts         # Server backend Express, routing, keamanan & AI
-│   └── db.ts             # Data store layer (CRUD Feedback & Statistik)
+│   ├── server.ts                 # Entrypoint Express, middleware global & mounting routes
+│   ├── db.ts                     # Data store layer (CRUD Feedback, Statistik, Export/Import)
+│   ├── config/
+│   │   ├── env.ts                # Konfigurasi environment & daftar fallback model AI
+│   │   └── prompts.ts            # System instructions spesifik tiap mode layanan
+│   ├── middleware/
+│   │   ├── auth.ts               # Token HMAC SHA-256 & middleware otentikasi admin
+│   │   ├── rateLimit.ts          # Rate limiter in-memory untuk endpoint AI chat
+│   │   └── upload.ts             # Konfigurasi Multer in-memory (gambar & audio)
+│   ├── routes/
+│   │   ├── chat.routes.ts        # Endpoint POST /api/chat
+│   │   ├── feedback.routes.ts    # Endpoint POST /api/feedback
+│   │   └── admin.routes.ts       # Endpoint /api/admin/* (login, verify, CRUD, export/import)
+│   ├── services/
+│   │   └── gemini.service.ts     # Integrasi Google Gemini REST API & multi-model fallback
+│   └── types/
+│       ├── chat.types.ts         # Tipe data chat, mode layanan & payload Gemini API
+│       └── feedback.types.ts     # Tipe data request/response feedback & portal admin
 ├── public/
-│   ├── index.html        # Frontend dashboard antarmuka pengguna FarmIQ
-│   ├── admin.html        # Portal admin pengelola feedback pengguna
-│   ├── favicon.ico       # Favicon browser multi-resolusi
+│   ├── index.html                # Frontend dashboard antarmuka pengguna FarmIQ
+│   ├── admin.html                # Portal admin pengelola feedback pengguna
+│   ├── favicon.ico               # Favicon browser multi-resolusi
+│   ├── css/
+│   │   └── styles.css            # Kustomisasi styling & tipografi antarmuka
+│   ├── js/
+│   │   ├── app.js                # Bootstrap utama aplikasi, tema & kontroler chat
+│   │   ├── chatStorage.js        # Persistensi riwayat chat multi-turn di localStorage
+│   │   ├── quota.js              # Kontroler batas kuota harian (15 chat/hari)
+│   │   ├── voiceRecorder.js      # Perekaman suara mikrofon (MediaRecorder API)
+│   │   ├── modes.js              # Manajemen mode layanan, sidebar & onboarding modal
+│   │   ├── feedback.js           # Kontroler modal & pengiriman formulir masukan
+│   │   └── admin.js              # Kontroler autentikasi, filter, ekspor/impor portal admin
 │   └── assets/
-│       └── images/       # Folder aset visual & logo
-│           ├── logo-full.png # Logo horizontal lengkap (Emblem, Nama, Slogan)
-│           ├── logo.png      # Logo emblem persegi
-│           ├── app-name.png  # Tipografi nama & slogan FarmIQ
-│           ├── favicon.png   # Favicon PNG
-│           └── favicon.ico   # Favicon ICO
-└── dist/                 # Hasil build JavaScript untuk produksi
+│       └── images/               # Folder aset visual & logo
+│           ├── logo-full.png     # Logo horizontal lengkap (Emblem, Nama, Slogan)
+│           ├── logo.png          # Logo emblem persegi
+│           ├── app-name.png      # Tipografi nama & slogan FarmIQ
+│           ├── favicon.png       # Favicon PNG
+│           └── favicon.ico       # Favicon ICO
+└── dist/                         # Hasil build JavaScript untuk produksi
 ```
 
 ---
@@ -187,11 +215,13 @@ npm run dev
     "message": "Aplikasi sangat membantu untuk diagnosa penyakit di lahan."
   }
   ```
+  - `name` dan `contact` bersifat opsional (jika kosong, nama otomatis menjadi `"Petani Anonim"`).
+  - Nilai `category` yang didukung: `Saran Fitur`, `Kualitas Jawaban AI`, `Laporan Bug / Error`, `Info Pasar & Cuaca`, `Lainnya`.
 * **Response Sukses (`201 Created`):**
   ```json
   {
     "success": true,
-    "message": "Terima kasih! Masukan dan saran Anda telah berhasil kami simpan untuk pengembangan FarmIQ.",
+    "message": "Terima kasih! Masukan Anda sangat berharga bagi penyempurnaan FarmIQ.",
     "data": {
       "id": 1,
       "created_at": "2026-08-17 01:35:00"
@@ -214,7 +244,23 @@ npm run dev
   ```json
   {
     "success": true,
-    "token": "base64-signed-hmac-token",
+    "message": "Login berhasil.",
+    "data": {
+      "token": "base64-signed-hmac-token",
+      "username": "admin",
+      "expiresIn": "7d"
+    }
+  }
+  ```
+
+### 4b. Verifikasi Token Sesi Admin
+* **Method:** `GET`
+* **Path:** `/api/admin/verify`
+* **Headers:** `Authorization: Bearer <token>`
+* **Response Sukses (`200 OK`):**
+  ```json
+  {
+    "success": true,
     "username": "admin"
   }
   ```
@@ -228,27 +274,31 @@ npm run dev
   ```json
   {
     "success": true,
-    "data": [
-      {
-        "id": 1,
-        "name": "Pak Budi",
-        "contact": "081234567890",
-        "category": "Saran Fitur",
-        "rating": 5,
-        "message": "Aplikasi sangat membantu...",
-        "status": "unread",
-        "ip_address": "::1",
-        "created_at": "2026-08-17 01:35:00"
-      }
-    ],
-    "stats": {
+    "data": {
       "total": 1,
-      "unread": 1,
-      "reviewed": 0,
-      "resolved": 0,
-      "averageRating": 5.0,
-      "byCategory": { "Saran Fitur": 1 },
-      "byRating": { "5": 1 }
+      "stats": {
+        "total": 1,
+        "unread": 1,
+        "reviewed": 0,
+        "resolved": 0,
+        "averageRating": 5.0,
+        "byCategory": { "Saran Fitur": 1 },
+        "byRating": { "5": 1 }
+      },
+      "feedbacks": [
+        {
+          "id": 1,
+          "name": "Pak Budi",
+          "contact": "081234567890",
+          "category": "Saran Fitur",
+          "rating": 5,
+          "message": "Aplikasi sangat membantu...",
+          "status": "unread",
+          "ip_address": "::1",
+          "user_agent": "Mozilla/5.0 ...",
+          "created_at": "2026-08-17 01:35:00"
+        }
+      ]
     }
   }
   ```
